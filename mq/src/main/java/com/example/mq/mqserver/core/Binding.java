@@ -5,7 +5,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class Blinding {
+public class Binding {
 
     private String exchangeName;
     private String queueName;

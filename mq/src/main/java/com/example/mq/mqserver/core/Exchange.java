@@ -25,26 +25,42 @@ public class Exchange {
     //为了把这个arguments 存到数据库中, 就需要把Mao转成json格式的字符串
     private Map<String,Object> arguments = new HashMap<>();
 
-    public String getArgumentsJson(){
+    // 这里的 get set 用于和数据库交互使用.
+    public String getArguments() {
+        // 是把当前的 arguments 参数, 从 Map 转成 String (JSON)
         ObjectMapper objectMapper = new ObjectMapper();
         try {
             return objectMapper.writeValueAsString(arguments);
-        } catch (JsonProcessingException  e) {
+        } catch (JsonProcessingException e) {
             e.printStackTrace();
         }
+        // 如果代码真异常了, 返回一个空的 json 字符串就 ok
         return "{}";
     }
-    public void setArguments(String argumentsJson){
-        //把参数中的argumentsJson 按照JSON格式解析,转成
-        //上述的Map 对象
+
+    // 这个方法, 是从数据库读数据之后, 构造 Exchange 对象, 会自动调用到
+    public void setArguments(String argumentsJson) {
+        // 把参数中的 argumentsJson 按照 JSON 格式解析, 转成
+        // 上述的 Map 对象
         ObjectMapper objectMapper = new ObjectMapper();
         try {
-        this.arguments = objectMapper.readValue(argumentsJson,  new TypeReference<HashMap<String, Object>>() {});
-        } catch (JsonProcessingException  e) {
+            this.arguments = objectMapper.readValue(argumentsJson, new TypeReference<HashMap<String, Object>>() {});
+        } catch (JsonProcessingException e) {
             e.printStackTrace();
         }
     }
+
     // 在这里针对 arguments, 再提供一组 getter setter , 用来去更方便的获取/设置这里的键值对.
     // 这一组在 java 代码内部使用 (比如测试的时候)
+    public Object getArguments(String key) {
+        return arguments.get(key);
+    }
 
+    public void setArguments(String key, Object value) {
+        arguments.put(key, value);
+    }
+
+    public void setArguments(Map<String, Object> arguments) {
+        this.arguments = arguments;
+    }
 }
