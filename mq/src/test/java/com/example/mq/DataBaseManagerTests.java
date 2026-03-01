@@ -1,10 +1,10 @@
-package com.example.mq.mqserver.datacenter;
+package com.example.mq;
 
-import com.example.mq.MqApplication;
 import com.example.mq.mqserver.core.Binding;
 import com.example.mq.mqserver.core.Exchange;
 import com.example.mq.mqserver.core.ExchangeType;
 import com.example.mq.mqserver.core.MSGQueue;
+import com.example.mq.mqserver.datacenter.DataBaseManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,5 +113,128 @@ public class DataBaseManagerTests {
         // 断言新交换机的arguments中"bbb"的值为2
         Assertions.assertEquals(2, newExchange.getArguments("bbb"));
     }
+    @Test
+    /**
+     * 测试删除交换机功能
+     * 该方法用于验证deleteExchange方法是否能正确地根据交换机名称从数据库中删除对应的交换机记录，
+     * 并确保删除后数据库中的交换机数量和内容符合预期。
+     */
+    public void testDeleteExchange() {
+        // 先构造一个测试用的交换机对象，并将其插入到数据库中
+        Exchange exchange = createTestExchange("testExchange");
+        dataBaseManager.insertExchange(exchange);
+
+        // 查询当前数据库中的所有交换机，确认插入成功
+        List<Exchange> exchangeList = dataBaseManager.selectAllExchanges();
+        Assertions.assertEquals(2, exchangeList.size()); // 预期有两个交换机（默认匿名交换机 + 新插入的交换机）
+        Assertions.assertEquals("testExchange", exchangeList.get(1).getName()); // 确认新插入的交换机名称正确
+
+        // 执行删除操作，根据交换机名称删除指定的交换机
+        dataBaseManager.deleteExchange("testExchange");
+
+        // 再次查询数据库，验证删除操作是否生效
+        exchangeList = dataBaseManager.selectAllExchanges();
+        Assertions.assertEquals(1, exchangeList.size()); // 删除后应只剩下一个默认匿名交换机
+        Assertions.assertEquals("", exchangeList.get(0).getName()); // 默认匿名交换机的名称应为空字符串
+    }
+
+    private MSGQueue createTestQueue(String queueName) {
+        MSGQueue queue = new MSGQueue();
+        queue.setName(queueName);
+        queue.setDurable(true);
+        queue.setExclusive(false);
+        queue.setAutoDelete(false);
+        queue.setArguments("aaa", 1);
+        queue.setArguments("bbb", 2);
+        return queue;
+    }
+    /**
+     * 测试插入队列功能
+     * 该方法用于验证insertQueue方法是否能正确地将MSGQueue对象插入到数据库中，
+     * 并且能够通过selectAllQueues方法正确查询出插入的数据。
+     */
+    @Test
+    public void testInsertQueue() {
+        // 创建一个测试用的队列对象
+        MSGQueue queue = createTestQueue("testQueue");
+        dataBaseManager.insertQueue(queue);
+        List<MSGQueue> queueList = dataBaseManager.selectAllQueues();
+        Assertions.assertEquals(1, queueList.size());
+        MSGQueue newQueue = queueList.get(0);
+        Assertions.assertEquals("testQueue", newQueue.getName());
+        Assertions.assertEquals(true, newQueue.isDurable());
+        Assertions.assertEquals(false, newQueue.isExclusive());
+        Assertions.assertEquals(false, newQueue.isAutoDelete());
+        Assertions.assertEquals(1, newQueue.getArguments("aaa"));
+        Assertions.assertEquals(2, newQueue.getArguments("bbb"));
+    }
+    public void testDeleteQueue() {
+        MSGQueue queue = createTestQueue("testQueue");
+        dataBaseManager.insertQueue(queue);
+
+        List<MSGQueue> queueList = dataBaseManager.selectAllQueues();
+        Assertions.assertEquals(1, queueList.size());
+
+        dataBaseManager.deleteQueue("testQueue");
+        queueList = dataBaseManager.selectAllQueues();
+        Assertions.assertEquals(0, queueList.size());
+    }
+
+    public Binding createTestBinding(String exchangeName, String queueName) {
+        Binding binding = new Binding();
+        binding.setExchangeName(exchangeName);
+        binding.setQueueName(queueName);
+        binding.setBindingKey("testBindingKey");
+        return binding;
+    }
+    /**
+     * 测试插入绑定功能
+     * 该方法用于验证insertBinding方法是否能正确地将Binding对象插入到数据库中，
+     * 并且能够通过selectAllBindings方法正确查询出插入的数据。
+     */
+    @Test
+    public void testInsertBinding() {
+        // 创建一个测试用的绑定对象
+        Binding binding = createTestBinding("testExchange", "testQueue");
+        // 将绑定对象插入到数据库中
+        dataBaseManager.insertBinding(binding);
+
+        // 查询当前数据库中的所有绑定，确认插入成功
+        List<Binding> bindingList = dataBaseManager.selectAllBindings();
+        // 断言绑定列表的大小为1，表示成功插入了一个新的绑定
+        Assertions.assertEquals(1, bindingList.size());
+        // 断言第一个绑定的交换机名称为"testExchange"
+        Assertions.assertEquals("testExchange", bindingList.get(0).getExchangeName());
+        // 断言第一个绑定的队列名称为"testQueue"
+        Assertions.assertEquals("testQueue", bindingList.get(0).getQueueName());
+        // 断言第一个绑定的绑定键为"testBindingKey"
+        Assertions.assertEquals("testBindingKey", bindingList.get(0).getBindingKey());
+    }
+
+    /**
+     * 测试删除绑定功能
+     * 该方法用于验证deleteBinding方法是否能正确地根据绑定对象从数据库中删除对应的绑定记录，
+     * 并确保删除后数据库中的绑定数量和内容符合预期。
+     */
+    @Test
+    public void testDeleteBinding() {
+        // 先构造一个测试用的绑定对象，并将其插入到数据库中
+        Binding binding = createTestBinding("testExchange", "testQueue");
+        dataBaseManager.insertBinding(binding);
+
+        // 查询当前数据库中的所有绑定，确认插入成功
+        List<Binding> bindingList = dataBaseManager.selectAllBindings();
+        Assertions.assertEquals(1, bindingList.size()); // 预期有一个绑定
+
+        // 构造一个相同的绑定对象用于删除操作
+        Binding toDeleteBinding = createTestBinding("testExchange", "testQueue");
+        // 执行删除操作
+        dataBaseManager.deleteBinding(toDeleteBinding);
+
+        // 再次查询数据库，验证删除操作是否生效
+        bindingList = dataBaseManager.selectAllBindings();
+        Assertions.assertEquals(0, bindingList.size()); // 删除后应没有任何绑定
+    }
+
 }
 
