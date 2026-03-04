@@ -262,7 +262,7 @@ public class MessageFileManager {
         return messages;
     }
     //检查当前是否要针对该队列的消息数据文件进行GC
-    public boolean checGC(String queueName) {
+    public boolean checkGC(String queueName) {
         // 判定是否要 GC ,是根据总消息输和有效消息数. 这两个值都是 在消息统计文件 中的.
         Stat stat = readStat(queueName);
         if(stat.totalCount > 2000 && (double) stat.validCount / (double) stat.totalCount < 0.5) {

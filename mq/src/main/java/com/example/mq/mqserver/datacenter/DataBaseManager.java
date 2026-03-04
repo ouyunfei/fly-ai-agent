@@ -37,7 +37,7 @@ public class DataBaseManager {
      * 删除数据库文件和数据目录的方法
      * 该方法会尝试删除指定的数据库文件和数据目录
      */
-    public void deleteDB(){
+    public static void deleteDB(){
         // 创建数据库文件对象，路径为 ./data/meta.db
         File file = new File("./data/meta.db");
         // 尝试删除数据库文件
@@ -121,7 +121,7 @@ public class DataBaseManager {
     }
 
     public List<Binding> selectAllBindings() {
-        return metaMapper.selectAllBindings(); // Changed from selectAllBlindings to selectAllBindings
+        return metaMapper.selectAllBindings(); // Changed from selectAllBindings to selectAllBindings
     }
 
     public void deleteBinding(Binding binding) {
