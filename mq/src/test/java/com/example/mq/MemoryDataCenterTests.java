@@ -2,13 +2,19 @@ package com.example.mq;
 
 import com.example.mq.common.MqException;
 import com.example.mq.mqserver.core.*;
+import com.example.mq.mqserver.datacenter.DiskDataCenter;
 import com.example.mq.mqserver.datacenter.MemoryDataCenter;
+import org.apache.tomcat.util.http.fileupload.FileUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import javax.swing.*;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -157,6 +163,64 @@ public class MemoryDataCenterTests {
         Assertions.assertNull(actualMessage);
     }
 
-    
+    @Test
+    public void testRecovery() throws IOException, MqException, ClassNotFoundException {
+        //由于后续需要进行数据库操作, 依赖MyBatis. 就需要先启动SpringApplication, 这样才能进行后续的操作.
+        MqApplication.context = SpringApplication.run(MqApplication.class);
 
+        //1. 再硬盘上构造好数据
+        DiskDataCenter diskDataCenter = new DiskDataCenter();
+        diskDataCenter.init();
+
+        //构造交换机
+        Exchange expectedExchange = createTestExchange("testExchange");
+        diskDataCenter.insertExchange(expectedExchange);
+
+        //构造队列
+        MSGQueue expectedQueue = createTestQueue("testQueue");
+        diskDataCenter.insertQueue(expectedQueue);
+
+        //构造绑定
+        Binding expectedBinding = new Binding();
+        expectedBinding.setExchangeName("testExchange");
+        expectedBinding.setQueueName("testQueue");
+        expectedBinding.setBindingKey("testBindingKey");
+        diskDataCenter.insertBinding(expectedBinding);
+
+        //构造消息
+        Message expectedMessage = createTestMessage("testContent");
+        diskDataCenter.sendMessage(expectedQueue, expectedMessage);
+
+        //2. 执行恢复操作
+        memoryDataCenter.recovery(diskDataCenter);
+
+        //3. 对比结果
+        Exchange actualExchange = memoryDataCenter.getExchange("testExchange");
+        Assertions.assertEquals(expectedExchange.getName(), actualExchange.getName());
+        Assertions.assertEquals(expectedExchange.getType(), actualExchange.getType());
+        Assertions.assertEquals(expectedExchange.isDurable(), actualExchange.isDurable());
+        Assertions.assertEquals(expectedExchange.isAutoDelete(), actualExchange.isAutoDelete());
+
+        MSGQueue actualQueue = memoryDataCenter.getQueue("testQueue");
+        Assertions.assertEquals(expectedQueue.getName(), actualQueue.getName());
+        Assertions.assertEquals(expectedQueue.isDurable(), actualQueue.isDurable());
+        Assertions.assertEquals(expectedQueue.isAutoDelete(), actualQueue.isAutoDelete());
+        Assertions.assertEquals(expectedQueue.isExclusive(), actualQueue.isExclusive());
+
+        Binding actualBinding = memoryDataCenter.getBinding("testExchange", "testQueue");
+        Assertions.assertEquals(expectedBinding.getExchangeName(), actualBinding.getExchangeName());
+        Assertions.assertEquals(expectedBinding.getQueueName(), actualBinding.getQueueName());
+        Assertions.assertEquals(expectedBinding.getBindingKey(), actualBinding.getBindingKey());
+
+        Message actualMessage = memoryDataCenter.pollMessage("testQueue");
+        Assertions.assertEquals(expectedMessage.getMessageId(), actualMessage.getMessageId());
+        Assertions.assertEquals(expectedMessage.getRoutingKey(), actualMessage.getRoutingKey());
+        Assertions.assertEquals(expectedMessage.getDeliverMode(), actualMessage.getDeliverMode());
+        Assertions.assertArrayEquals(expectedMessage.getBody(), actualMessage.getBody());
+
+        //4. 清理硬盘的数据, 把整个 data 目录里的内容都删掉(包含meta.db 和 队列的目录).
+        MqApplication.context.close();
+        File dataDir = new File("./data");
+        FileUtils.deleteDirectory(dataDir);
+    }
 }
