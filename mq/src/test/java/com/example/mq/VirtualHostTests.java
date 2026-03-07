@@ -55,5 +55,5 @@ public class VirtualHostTests {
         Assertions.assertTrue(ok);
     }
 
-    
+
 }
