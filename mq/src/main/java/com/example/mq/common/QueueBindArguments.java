@@ -10,5 +10,5 @@ import java.io.Serializable;
 public class QueueBindArguments extends BasicArguments implements Serializable {
     private String queueName;
     private String exchangeName;
-    private String routingKey;
+    private String bindingKey;
 }
