@@ -303,7 +303,7 @@ public class VirtualHost {
                     //3) 判定这个消息是否能转发给该队列
                     // 如果是fanout, 所有绑定的队列都要转发.
                     // 如果是topic, 则需要判断routingKey 是否和绑定的routingKey 匹配
-                    if(!router.route(exchange.getType(), binding, message));{
+                    if(!router.route(exchange.getType(), binding, message)){
                         continue;
                     }
                     //4) 如果能转发, 则给该队列中写入消息
