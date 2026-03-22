@@ -1,7 +1,4 @@
-package com.fly.flyagent.common;
-
-import com.fly.flyagent.exception.BusinessException;
-import com.fly.flyagent.exception.ErrorCode;
+package com.fly.flyagent.exception;
 
 public class ThrowUtils {
 

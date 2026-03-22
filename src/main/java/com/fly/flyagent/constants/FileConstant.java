@@ -1,5 +1,9 @@
 package com.fly.flyagent.constants;
 
+
+/**
+ * 文件常量
+ */
 public interface FileConstant {
 
     /**
