@@ -19,7 +19,7 @@ spring:
     mcp:
       client:
         sse:
-          connection:
+          connections:
             server1:
               url: http://localhost:8127
 #        stdio:
