@@ -82,12 +82,12 @@
 
       <div class="chat-input-area">
         <div class="input-wrapper">
-          <input
+          <textarea
             v-model="inputMessage"
-            type="text"
             placeholder="描述你的情感困惑..."
-            @keyup.enter="sendMessage"
-          />
+            @keydown.enter.prevent="handleEnter"
+            rows="1"
+          ></textarea>
           <button
             v-if="!isLoading"
             class="send-btn"
@@ -145,64 +145,36 @@ const scrollToBottom = () => {
   })
 }
 
-// 格式化回复内容，高亮关键句，处理换行，过滤无用内容，美化显示
+// 格式化回复内容，提取文件内容并显示
 const formatReply = (text) => {
   if (!text) return ''
   
   let formatted = text
   
-  // 1. 提取 Answer 部分（Tavily 返回的 AI 摘要）
-  const answerMatch = formatted.match(/Answer:\s*([\s\S]*?)(?=Search Results:|$)/i)
-  if (answerMatch && answerMatch[1].trim()) {
-    formatted = answerMatch[1].trim()
+  // 1. 尝试提取文件内容（writeFile 返回的格式）
+  // 匹配 "文件已生成: xxx.txt" 之后的内容
+  const fileContentMatch = formatted.match(/文件已生成[：:]\s*[^\n]+\n\n([\s\S]*?)(?=Step \d+:|$)/i)
+  if (fileContentMatch && fileContentMatch[1].trim()) {
+    formatted = fileContentMatch[1].trim()
   } else {
-    // 如果没有 Answer，尝试提取思考结果（AI 的回复）
-    const thinkMatch = formatted.match(/的思考[：:]\s*([\s\S]*?)(?=选择了 \d+ 个工具|工具名称|$)/)
-    if (thinkMatch && thinkMatch[1].trim()) {
-      formatted = thinkMatch[1].trim()
-    }
+    // 2. 如果没有文件内容标记，过滤掉工具调用步骤
+    formatted = formatted.replace(/Step \d+:\s*工具\s+\w+\s+返回的结果[：:]\s*/g, '')
+    formatted = formatted.replace(/Step \d+:\s*思考完成.*?\n/g, '')
+    formatted = formatted.replace(/Step \d+:\s*工具 doTerminate.*?\n/g, '')
   }
   
-  // 2. 过滤掉所有工具调用相关的 Step 行和 Search Results
-  formatted = formatted.replace(/Step \d+:\s*(工具\s+\w+\s+返回的结果|思考完成.*?|.*?工具.*?|doTerminate.*?).*?(\n|$)/gs, '')
-  formatted = formatted.replace(/Search Results:[\s\S]*/i, '')
-  formatted = formatted.replace(/工具\s+\w+\s+返回的结果[：:]\s*"?/g, '')
-  formatted = formatted.replace(/任务结束/g, '')
-  
-  // 3. 过滤掉转义字符
+  // 3. 处理转义字符
   formatted = formatted.replace(/\\n/g, '\n')
   formatted = formatted.replace(/\\"/g, '"')
   formatted = formatted.replace(/\\'/g, "'")
-  formatted = formatted.replace(/\\/g, '')
   
-  // 4. 为天气信息添加表情符号和格式化
-  formatted = formatted
-    .replace(/天气状况[：:]/g, '🌤️ 天气状况：')
-    .replace(/天气[：:]/g, '🌤️ 天气：')
-    .replace(/气温[：:]/g, '🌡️ 气温：')
-    .replace(/温度[：:]/g, '🌡️ 温度：')
-    .replace(/风力[：:]/g, '💨 风力：')
-    .replace(/风速[：:]/g, '💨 风速：')
-    .replace(/湿度[：:]/g, '💧 湿度：')
-    .replace(/空气质量[：:]/g, '😊 空气质量：')
-    .replace(/穿衣[：:]/g, '👔 穿衣：')
-    .replace(/建议[：:]/g, '💡 建议：')
-    .replace(/Today in (\w+),/g, '今天 $1 ')
-    .replace(/expect (\w+) weather/g, '预计 $1 ')
-    .replace(/with temperatures ranging from/g, '气温范围')
-    .replace(/Winds will be from the/g, '风向')
-    .replace(/at (\d+) m\/s/g, '$1 米/秒')
-    .replace(/Rain is (\w+)/g, '降雨 $1')
-    
-  // 5. 处理加粗
+  // 4. 处理加粗
   formatted = formatted.replace(/\*\*(.+?)\*\*/g, '<span class="highlight">$1</span>')
   
-  // 6. 处理换行
+  // 5. 处理换行
   formatted = formatted.replace(/\n/g, '<br>')
-  formatted = formatted.replace(/(<br>){3,}/g, '<br><br>')
   
-  // 7. 去除多余空白和引号
-  formatted = formatted.replace(/^["']|["']$/g, '')
+  // 6. 去除多余空白
   formatted = formatted.trim()
   
   return formatted
@@ -298,6 +270,16 @@ const deleteSession = (sessionId) => {
     localStorage.removeItem(`session_${sessionId}`)
     saveToStorage()
   }
+}
+
+// 处理回车键（Shift+Enter 换行，Enter 发送）
+const handleEnter = (e) => {
+  if (e.shiftKey) {
+    // Shift+Enter 插入换行
+    return
+  }
+  // Enter 发送消息
+  sendMessage()
 }
 
 const sendMessage = () => {
@@ -787,7 +769,7 @@ onUnmounted(() => {
   align-items: center;
 }
 
-.input-wrapper input {
+.input-wrapper textarea {
   flex: 1;
   padding: 8px 14px;
   border: 1px solid #e0e0e0;
@@ -796,15 +778,21 @@ onUnmounted(() => {
   outline: none;
   transition: all 0.3s;
   background: #fafafa;
+  resize: none;
+  min-height: 20px;
+  max-height: 120px;
+  line-height: 1.5;
+  font-family: inherit;
+  overflow-y: auto;
 }
 
-.input-wrapper input:focus {
+.input-wrapper textarea:focus {
   border-color: #ffd93d;
   background: white;
   box-shadow: 0 0 0 2px rgba(255, 217, 61, 0.1);
 }
 
-.input-wrapper input::placeholder {
+.input-wrapper textarea::placeholder {
   color: #bbb;
   font-size: 0.7rem;
 }
