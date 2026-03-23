@@ -48,6 +48,7 @@ public class ToolCallAgent extends ReActAgent {
         // 禁用 Spring AI 内置的工具调用机制，自己维护选项和消息上下文
         this.chatOptions = DashScopeChatOptions.builder()
                 .withProxyToolCalls(true)
+               // .withEnableSearch(true)  // 添加这行启用联网搜索
                 .build();
     }
 

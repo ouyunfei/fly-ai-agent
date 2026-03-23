@@ -1,4 +1,4 @@
-package com.fly.flyagent.agent;
+    package com.fly.flyagent.agent;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;

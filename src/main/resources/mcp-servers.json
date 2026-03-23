@@ -9,6 +9,17 @@
       "env": {
         "AMAP_MAPS_API_KEY": "3e48ed3104482a68837535a2f3179cd2"
       }
+    },
+    "yu-image-search-mcp-server": {
+      "command": "java",
+      "args": [
+        "-Dspring.ai.mcp.server.stdio=true",
+        "-Dspring.main.web-application-type=none",
+        "-Dlogging.pattern.console=",
+        "-jar",
+        "yu-image-search-mcp-server/target/yu-image-search-mcp-server-0.0.1-SNAPSHOT.jar"
+      ],
+      "env": {}
     }
   }
 }

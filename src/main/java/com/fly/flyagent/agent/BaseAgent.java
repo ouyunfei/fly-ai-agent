@@ -176,6 +176,8 @@ public abstract class BaseAgent {
         return sseEmitter;
     }
 
+
+
     /**
      * 定义单个步骤
      *
@@ -188,5 +190,12 @@ public abstract class BaseAgent {
      */
     protected void cleanup() {
         // 子类可以重写此方法来清理资源
+        // 清理会话消息
+        if (this.messageList != null) {
+            this.messageList.clear();
+        }
+        // 重置运行状态
+        this.state = AgentState.IDLE;
+        this.currentStep = 0;
     }
 }

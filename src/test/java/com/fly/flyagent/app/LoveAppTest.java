@@ -12,7 +12,7 @@ class LoveAppTest {
     @Resource
     private LoveApp loveApp;
 
-    @Test
+    @org.testng.annotations.Test
     void testChat() {
         String chatId = UUID.randomUUID().toString();
         // 第一轮
@@ -63,7 +63,7 @@ class LoveAppTest {
         testMessage("保存我的恋爱档案为文件");
 
         // 测试 PDF 生成
-        testMessage("生成一份‘七夕约会计划’PDF，包含餐厅预订、活动流程和礼物清单");
+        testMessage("生成一份‘七夕约会计划’PDF，包含餐厅预订、活动流程和礼物清单 不要生成表情包");
     }
 
     private void testMessage(String message) {
@@ -72,12 +72,16 @@ class LoveAppTest {
         Assertions.assertNotNull(answer);
     }
 
-//    @Test
-//    void doChatWithMcp() {
-//        // 测试图片搜索 MCP
-//        String message = "帮我搜索一些哄另一半开心的图片";
+    @Test
+    void doChatWithMcp() {
+        String chatId = UUID.randomUUID().toString();
+        // 测试地图 MCP
+//        String message = "我的另一半居住在上海静安区，请帮我找到 5 公里内合适的约会地点";
 //        String answer =  loveApp.doChatWithMcp(message, chatId);
 //        Assertions.assertNotNull(answer);
-//    }
-
+        // 测试图片搜索 MCP
+        String message = "帮我找一些dog的照片";
+        String answer =  loveApp.doChatWithMcp(message, chatId);
+        Assertions.assertNotNull(answer);
+    }
 }
