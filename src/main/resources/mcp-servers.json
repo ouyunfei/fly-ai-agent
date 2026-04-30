@@ -7,7 +7,7 @@
         "@amap/amap-maps-mcp-server"
       ],
       "env": {
-        "AMAP_MAPS_API_KEY": "3e48ed3104482a68837535a2f3179cd2"
+        "AMAP_MAPS_API_KEY": "your-amap-api-key"
       }
     },
     "yu-image-search-mcp-server": {
