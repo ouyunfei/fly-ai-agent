@@ -2,13 +2,14 @@ package com.fly.flyagent.agent;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.fly.flyagent.agent.model.AgentState;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -53,84 +54,118 @@ public class ToolCallAgent extends ReActAgent {
     }
 
     /**
-     * 处理当前状态并决定下一步行动
-     *
-     * @return 是否需要执行行动
+     * 思考:调用 LLM 决定下一步是否需要工具,以及调用哪些工具。
+     * 返回值:true 表示有工具要调,false 表示无工具(LLM 直接回答或异常)。
+     * <p>注意:本方法不再把 LLM 的思考文本推送给前端,仅写入日志。</p>
      */
     @Override
     public boolean think() {
-        // 1、校验提示词，拼接用户提示词
+        // 1. 拼接下一步提示词(告知 LLM 只输出极简下一步意图)
         if (StrUtil.isNotBlank(getNextStepPrompt())) {
-            UserMessage userMessage = new UserMessage(getNextStepPrompt());
-            getMessageList().add(userMessage);
+            getMessageList().add(new UserMessage(getNextStepPrompt()));
         }
-        // 2、调用 AI 大模型，获取工具调用结果
-        List<Message> messageList = getMessageList();
-        Prompt prompt = new Prompt(messageList, this.chatOptions);
+        // 2. 调用 LLM
+        Prompt prompt = new Prompt(getMessageList(), this.chatOptions);
         try {
             ChatResponse chatResponse = getChatClient().prompt(prompt)
                     .system(getSystemPrompt())
                     .tools(availableTools)
                     .call()
                     .chatResponse();
-            // 记录响应，用于等下 Act
             this.toolCallChatResponse = chatResponse;
-            // 3、解析工具调用结果，获取要调用的工具
-            // 助手消息
+
             AssistantMessage assistantMessage = chatResponse.getResult().getOutput();
-            // 获取要调用的工具列表
             List<AssistantMessage.ToolCall> toolCallList = assistantMessage.getToolCalls();
-            // 输出提示信息
-            String result = assistantMessage.getText();
-            log.info(getName() + "的思考：" + result);
-            log.info(getName() + "选择了 " + toolCallList.size() + " 个工具来使用");
-            String toolCallInfo = toolCallList.stream()
-                    .map(toolCall -> String.format("工具名称：%s，参数：%s", toolCall.name(), toolCall.arguments()))
-                    .collect(Collectors.joining("\n"));
-            log.info(toolCallInfo);
-            // 如果不需要调用工具，返回 false
+
+            // 日志内部观测,不推送到前端
+            log.info("[{}] think: text=[{}], toolCalls={}", getName(),
+                    StrUtil.maxLength(assistantMessage.getText(), 120), toolCallList.size());
+
             if (toolCallList.isEmpty()) {
-                // 只有不调用工具时，才需要手动记录助手消息
+                // LLM 直接给文本答案(不调工具);手动把它加入上下文,最终汇总时 LLM 可参考
                 getMessageList().add(assistantMessage);
                 return false;
-            } else {
-                // 需要调用工具时，无需记录助手消息，因为调用工具时会自动记录
-                return true;
             }
+            // 需要调工具:工具调用时框架会自动把 assistantMessage 写入上下文
+            return true;
         } catch (Exception e) {
-            log.error(getName() + "的思考过程遇到了问题：" + e.getMessage());
-            getMessageList().add(new AssistantMessage("处理时遇到了错误：" + e.getMessage()));
+            log.error("[{}] think error", getName(), e);
+            getMessageList().add(new AssistantMessage("(思考过程异常,跳过此步)"));
             return false;
         }
     }
 
     /**
-     * 执行工具调用并处理结果
-     *
-     * @return 执行结果
+     * 行动:执行工具调用,返回**精简的 progress 文本**供前端展示,
+     * 原始 tool result 保留在 messageList 中供最终汇总使用。
+     * <p>返回值形如 {@code "调用工具: 网络搜索 「成都美食」"};terminate 或无工具返回空串。</p>
      */
     @Override
     public String act() {
-        if (!toolCallChatResponse.hasToolCalls()) {
-            return "没有工具需要调用";
+        if (toolCallChatResponse == null || !toolCallChatResponse.hasToolCalls()) {
+            return "";
         }
-        // 调用工具
+        // 1. 执行工具
         Prompt prompt = new Prompt(getMessageList(), this.chatOptions);
         ToolExecutionResult toolExecutionResult = toolCallingManager.executeToolCalls(prompt, toolCallChatResponse);
-        // 记录消息上下文，conversationHistory 已经包含了助手消息和工具调用返回的结果
         setMessageList(toolExecutionResult.conversationHistory());
-        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) CollUtil.getLast(toolExecutionResult.conversationHistory());
-        // 判断是否调用了终止工具
-        boolean terminateToolCalled = toolResponseMessage.getResponses().stream()
-                .anyMatch(response -> response.name().equals("doTerminate"));
-        if (terminateToolCalled) {
-            // 任务结束，更改状态
+
+        // 2. 检查是否调用了 doTerminate
+        ToolResponseMessage toolResponseMessage =
+                (ToolResponseMessage) CollUtil.getLast(toolExecutionResult.conversationHistory());
+        boolean terminateCalled = toolResponseMessage.getResponses().stream()
+                .anyMatch(r -> "doTerminate".equals(r.name()));
+        if (terminateCalled) {
             setState(AgentState.FINISHED);
+            log.info("[{}] terminate tool called, loop will end", getName());
+            return ""; // terminate 本身不需要推送
         }
-        String results = toolResponseMessage.getResponses().stream()
-                .map(response -> "工具 " + response.name() + " 返回的结果：" + response.responseData())
-                .collect(Collectors.joining("\n"));
-        log.info(results);
-        return results;
+
+        // 3. 从 AssistantMessage 拿到本次调用的 tool 列表和参数,生成友好 progress
+        List<AssistantMessage.ToolCall> toolCalls =
+                toolCallChatResponse.getResult().getOutput().getToolCalls();
+        String progress = toolCalls.stream()
+                .map(tc -> "调用工具: " + friendlyToolName(tc.name()) + formatToolArg(tc.name(), tc.arguments()))
+                .collect(Collectors.joining(" · "));
+        log.info("[{}] act -> {}", getName(), progress);
+        return progress;
+    }
+
+    /** 工具的友好中文名,用于前端"思考过程"展示。 */
+    private static String friendlyToolName(String toolName) {
+        if (toolName == null) return "工具";
+        return switch (toolName) {
+            case "searchWithTavily"       -> "网络搜索";
+            case "readFile"               -> "读取文件";
+            case "writeFile"              -> "写入文件";
+            case "scrapeWebPage"          -> "抓取网页";
+            case "downloadResource"       -> "下载资源";
+            case "executeTerminalCommand" -> "执行命令";
+            case "generatePDF"            -> "生成 PDF";
+            case "doTerminate"            -> "任务完成";
+            default                       -> toolName;
+        };
+    }
+
+    /** 从工具参数 JSON 里挑出最值得展示的那个字段,格式化为 「xxx」 。 */
+    private static String formatToolArg(String toolName, String argsJson) {
+        if (StrUtil.isBlank(argsJson) || toolName == null) return "";
+        try {
+            JSONObject args = JSONUtil.parseObj(argsJson);
+            String key = switch (toolName) {
+                case "searchWithTavily"       -> "query";
+                case "scrapeWebPage"          -> "url";
+                case "readFile", "writeFile",
+                     "generatePDF", "downloadResource" -> "fileName";
+                case "executeTerminalCommand" -> "command";
+                default -> null;
+            };
+            if (key == null) return "";
+            String val = args.getStr(key, "");
+            if (StrUtil.isBlank(val)) return "";
+            return " 「" + StrUtil.maxLength(val, 40) + "」";
+        } catch (Exception e) {
+            return "";
+        }
     }
 }

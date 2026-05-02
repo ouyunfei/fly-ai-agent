@@ -28,24 +28,32 @@ public abstract class ReActAgent extends BaseAgent {
     public abstract String act();
 
     /**
-     * 执行单个步骤：思考和行动
-     *
-     * @return 步骤执行结果
+     * 执行单个步骤：思考和行动。
+     * <p>
+     * 返回值含义已与新的 runFluxStream 契约对齐:
+     * <ul>
+     *   <li>非空字符串 → 作为 {@code progress} 事件推送给前端(形如
+     *       {@code "调用工具: 网络搜索 「成都美食」"})</li>
+     *   <li>空字符串   → 静默,不推送(内部思考、terminate、直接回答、异常都属于此类)</li>
+     * </ul>
+     * <p>
+     * 另外:若 {@code think()} 返回 false(LLM 直接给了文本答案,或思考异常),
+     * 视为循环可以终止,置 state=FINISHED 避免继续空转浪费 token。
      */
     @Override
     public String step() {
         try {
-            // 先思考
             boolean shouldAct = think();
             if (!shouldAct) {
-                return "思考完成 - 无需行动";
+                // LLM 没调工具:已在 think 里把 assistantMessage 加入 messageList,
+                // 或 think 出异常已写入错误消息。两种情况都让外层循环停下。
+                setState(com.fly.flyagent.agent.model.AgentState.FINISHED);
+                return "";
             }
-            // 再行动
             return act();
         } catch (Exception e) {
-            // 记录异常日志
-            e.printStackTrace();
-            return "步骤执行失败：" + e.getMessage();
+            log.error("step failed", e);
+            return "";
         }
     }
 

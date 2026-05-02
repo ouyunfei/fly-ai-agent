@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '../views/Home.vue'
-import LoveApp from '../views/LoveApp.vue'
-import ManusApp from '../views/ManusApp.vue'
+import LoveApp from '../views/LoveAppView.vue'
+import ManusApp from '../views/ManusAppView.vue'
 
 const routes = [
   {

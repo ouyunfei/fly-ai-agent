@@ -22,13 +22,23 @@ public class TavilySearchTool {
         this.translateTool = new GoogleTranslateTool();
     }
 
-    @Tool(description = "Search for information using Tavily AI Search Engine")
+    /**
+     * 调用 Tavily 搜索,返回紧凑 JSON 给 LLM 作为内部参考。
+     * <p>LLM 必须基于这些数据用自然语言、Markdown 结构化地重新组织答案,
+     * 不得原文抄送给最终用户(包括 url 字段)。</p>
+     */
+    @Tool(description = """
+            Search the web for up-to-date information.
+            Returns a compact JSON object with fields:
+              { ok: boolean, answer?: string, results?: [{title, snippet, url}], error?: string }
+            IMPORTANT: do NOT copy raw url / title / snippet text into your final answer to the user.
+            Use these fields only as reference; rephrase and synthesize a clean Chinese Markdown response.
+            """)
     public String searchWithTavily(
             @ToolParam(description = "Search query keyword") String query) {
 
         // 检测用户输入语言
         boolean isChinese = containsChinese(query);
-
         // 中文查询添加中文偏好
         String enhancedQuery = isChinese ? query + " 中文" : query;
 
@@ -50,30 +60,32 @@ public class TavilySearchTool {
             String answer = jsonObject.getStr("answer", "");
             JSONArray results = jsonObject.getJSONArray("results");
 
-            // 方案二：中文查询但返回英文时，翻译 Answer
+            // 中文查询但返回英文时,翻译 Answer
             if (isChinese && isEnglish(answer)) {
                 answer = translateTool.translate(answer, "zh");
             }
 
-            List<String> searchResults = results.stream().map(obj -> {
-                JSONObject item = (JSONObject) obj;
-                String title = item.getStr("title", "");
-                String content = item.getStr("content", "");
-                String url = item.getStr("url", "");
-                return "Title: " + title + "\nContent: " + content + "\nURL: " + url;
-            }).collect(Collectors.toList());
+            // 紧凑 JSON,每条结果限长以控制 token
+            List<JSONObject> compactResults = results == null ? List.of() :
+                    results.stream().map(obj -> {
+                        JSONObject item = (JSONObject) obj;
+                        return new JSONObject()
+                                .set("title",   StrUtil.maxLength(item.getStr("title", ""),   80))
+                                .set("snippet", StrUtil.maxLength(item.getStr("content", ""), 240))
+                                .set("url",     item.getStr("url", ""));
+                    }).collect(Collectors.toList());
 
-            StringBuilder result = new StringBuilder();
-            if (!answer.isEmpty()) {
-                result.append("Answer: ").append(answer).append("\n\n");
-            }
-            result.append("Search Results:\n\n");
-            result.append(String.join("\n\n", searchResults));
-
+            JSONObject result = new JSONObject()
+                    .set("ok", true)
+                    .set("answer", answer)
+                    .set("results", compactResults);
             return result.toString();
 
         } catch (Exception e) {
-            return "Error searching with Tavily: " + e.getMessage();
+            JSONObject err = new JSONObject()
+                    .set("ok", false)
+                    .set("error", "search_failed: " + e.getMessage());
+            return err.toString();
         }
     }
 

@@ -1,10 +1,8 @@
 package com.fly.flyagent.app;
 
-
 import com.fly.flyagent.advisor.MyLoggerAdvisor;
 import com.fly.flyagent.advisor.SensitiveWordAdvisor;
 import com.fly.flyagent.chatmemory.FileBasedChatMemory;
-import com.fly.flyagent.config.AiAdvisorConfig;
 import com.fly.flyagent.rag.LoveAppRagCustomAdvisorFactory;
 import com.fly.flyagent.rag.PgVectorVectorStoreConfig;
 import com.fly.flyagent.rag.QueryRewriter;
@@ -206,11 +204,16 @@ public class LoveApp {
     }
 
     /**
-     * AI 基础对话（支持多轮对话记忆，SSE 流式传输）
+     * AI 基础对话（支持多轮对话记忆，SSE 流式传输）。
+     * <p>
+     * 关键改动:LLM 调用过程中若抛错(限流、网络、鉴权等),原本会让 {@code Flux} 直接 {@code error},
+     * 前端 EventSource 仅触发 {@code onerror} 后关闭,用户看到的是空气泡,无任何提示。
+     * 现在用 {@code onErrorResume} 把错误转成一段中文友好提示,作为流的最后一帧 push 给前端,
+     * 这样气泡里至少会显示"出错了…"而不是诡异的空白。
+     * </p>
      *
-     * @param message
-     * @param chatId
-     * @return
+     * @param message 用户输入
+     * @param chatId  会话 id (用于多轮记忆)
      */
     public Flux<String> doChatByStream(String message, String chatId) {
         return chatClient
@@ -219,6 +222,10 @@ public class LoveApp {
                 .advisors(spec -> spec.param(CHAT_MEMORY_CONVERSATION_ID_KEY, chatId)
                         .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY, 10))
                 .stream()
-                .content();
+                .content()
+                .onErrorResume(e -> {
+                    log.error("doChatByStream error, chatId={}, message=[{}]", chatId, message, e);
+                    return Flux.just("\n\n抱歉,处理你的请求时出现了问题,请稍后再试~");
+                });
     }
 }

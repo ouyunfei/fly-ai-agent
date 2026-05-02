@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import reactor.core.publisher.Flux;
@@ -85,15 +86,33 @@ public class AiController {
     }
 
     /**
-     * 流式调用 Manus 超级智能体
-     *
-     * @param message
-     * @return
+     * 流式调用 Manus 超级智能体(旧端点,兼容保留)。
+     * <p>返回 SseEmitter,只包含 data,无 event 类型。推荐前端改用 {@link #doChatWithManusSse}。</p>
      */
     @GetMapping("/manus/chat")
     public SseEmitter doChatWithManus(String message) {
         YuManus yuManus = new YuManus(allTools, dashscopeChatModel);
         return yuManus.runStream(message);
+    }
+
+    /**
+     * 流式调用 Manus 超级智能体(新端点,推荐)。
+     * <p>返回 {@code Flux<ServerSentEvent<String>>},event 类型:
+     * <ul>
+     *   <li>{@code progress} —— 思考/工具调用状态(前端折叠"思考过程"展示)</li>
+     *   <li>{@code answer}   —— 最终回答的流式 token(主气泡渲染)</li>
+     *   <li>{@code done}     —— 结束信号</li>
+     * </ul>
+     *
+     * @param message 用户输入
+     * @param chatId  会话 ID(目前仅作日志追踪用,后续可用于会话记忆持久化)
+     */
+    @GetMapping(value = "/manus/chat/sse", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> doChatWithManusSse(
+            @RequestParam String message,
+            @RequestParam(required = false) String chatId) {
+        YuManus yuManus = new YuManus(allTools, dashscopeChatModel);
+        return yuManus.runFluxStream(message);
     }
 
 }

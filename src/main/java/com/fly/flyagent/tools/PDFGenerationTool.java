@@ -18,35 +18,35 @@ import java.io.IOException;
  */
 public class PDFGenerationTool {
 
-    @Tool(description = "Generate a PDF file with given content,must be output Chinese", returnDirect = false)
+    @Tool(description = """
+            Generate a PDF file with given Chinese-friendly content.
+            Returns: { ok: boolean, fileName, error?: string }
+            Do NOT mention raw file path in your final answer to the user.
+            """, returnDirect = false)
     public String generatePDF(
             @ToolParam(description = "Name of the file to save the generated PDF") String fileName,
             @ToolParam(description = "Content to be included in the PDF") String content) {
         String fileDir = FileConstant.FILE_SAVE_DIR + "/pdf";
         String filePath = fileDir + "/" + fileName;
         try {
-            // 创建目录
             FileUtil.mkdir(fileDir);
-            // 创建 PdfWriter 和 PdfDocument 对象
             try (PdfWriter writer = new PdfWriter(filePath);
                  PdfDocument pdf = new PdfDocument(writer);
                  Document document = new Document(pdf)) {
-                // 自定义字体（需要人工下载字体文件到特定目录）
-//                String fontPath = Paths.get("src/main/resources/static/fonts/simsun.ttf")
-//                        .toAbsolutePath().toString();
-//                PdfFont font = PdfFontFactory.createFont(fontPath,
-//                        PdfFontFactory.EmbeddingStrategy.PREFER_EMBEDDED);
-                // 使用内置中文字体
                 PdfFont font = PdfFontFactory.createFont("STSongStd-Light", "UniGB-UCS2-H");
                 document.setFont(font);
-                // 创建段落
-                Paragraph paragraph = new Paragraph(content);
-                // 添加段落并关闭文档
-                document.add(paragraph);
+                document.add(new Paragraph(content));
             }
-            return "PDF generated successfully to: " + filePath;
+            return new cn.hutool.json.JSONObject()
+                    .set("ok", true)
+                    .set("fileName", fileName)
+                    .toString();
         } catch (IOException e) {
-            return "Error generating PDF: " + e.getMessage();
+            return new cn.hutool.json.JSONObject()
+                    .set("ok", false)
+                    .set("fileName", fileName)
+                    .set("error", "pdf_failed: " + e.getMessage())
+                    .toString();
         }
     }
 }
