@@ -5,6 +5,7 @@ import com.fly.flyagent.app.LoveApp;
 import jakarta.annotation.Resource;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +29,9 @@ public class AiController {
 
     @Resource
     private ChatModel dashscopeChatModel;
+
+    @Resource
+    private ToolCallbackProvider toolCallbackProvider;
 
     @GetMapping("/love_app/chat/sync")
     public String doChatWithLoveAppSync(String message, String chatId) {
@@ -91,7 +95,7 @@ public class AiController {
      */
     @GetMapping("/manus/chat")
     public SseEmitter doChatWithManus(String message) {
-        YuManus yuManus = new YuManus(allTools, dashscopeChatModel);
+        YuManus yuManus = new YuManus(allTools, dashscopeChatModel, toolCallbackProvider);
         return yuManus.runStream(message);
     }
 
@@ -111,7 +115,7 @@ public class AiController {
     public Flux<ServerSentEvent<String>> doChatWithManusSse(
             @RequestParam String message,
             @RequestParam(required = false) String chatId) {
-        YuManus yuManus = new YuManus(allTools, dashscopeChatModel);
+        YuManus yuManus = new YuManus(allTools, dashscopeChatModel, toolCallbackProvider);
         return yuManus.runFluxStream(message);
     }
 

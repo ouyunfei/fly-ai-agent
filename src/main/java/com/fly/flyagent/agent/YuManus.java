@@ -4,6 +4,11 @@ import com.fly.flyagent.advisor.MyLoggerAdvisor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * 注意:本类<b>不是</b> Spring 单例 Bean。
@@ -73,7 +78,11 @@ public class YuManus extends ToolCallAgent {
             """;
 
     public YuManus(ToolCallback[] allTools, ChatModel dashscopeChatModel) {
-        super(allTools);
+        this(allTools, dashscopeChatModel, null);
+    }
+
+    public YuManus(ToolCallback[] allTools, ChatModel dashscopeChatModel, ToolCallbackProvider mcpToolProvider) {
+        super(mergeTools(allTools, mcpToolProvider));
         this.setName("yuManus");
         this.setSystemPrompt(SYSTEM_PROMPT);
         this.setNextStepPrompt(NEXT_STEP_PROMPT);
@@ -84,5 +93,20 @@ public class YuManus extends ToolCallAgent {
                 .defaultAdvisors(new MyLoggerAdvisor())
                 .build();
         this.setChatClient(chatClient);
+    }
+
+    private static ToolCallback[] mergeTools(ToolCallback[] localTools, ToolCallbackProvider mcpToolProvider) {
+        List<ToolCallback> merged = new ArrayList<>();
+        if (localTools != null) {
+            merged.addAll(Arrays.asList(localTools));
+        }
+        if (mcpToolProvider != null) {
+            for (var cb : mcpToolProvider.getToolCallbacks()) {
+                if (cb instanceof ToolCallback tc) {
+                    merged.add(tc);
+                }
+            }
+        }
+        return merged.toArray(new ToolCallback[0]);
     }
 }
